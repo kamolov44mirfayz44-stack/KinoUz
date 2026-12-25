@@ -1,0 +1,234 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified()
+        && request.auth.token.email != null
+        && request.auth.token.email == 'kamolov44mirfayz44@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Domain Helpers ---
+    function isValidGenre(genre) {
+      return genre in [
+        'Jangari',
+        'Komediya',
+        'Fantastika',
+        'Sarguzasht',
+        'Drama',
+        "Qo'rqinchli",
+        'Multfilm',
+        'Oilaviy',
+        'Tarixiy',
+        'Romantik'
+      ];
+    }
+
+    function isValidLanguage(lang) {
+      return lang in [
+        "O'zbekcha dublyaj",
+        "O'zbekcha subtitr",
+        "Asl til (O'zbekcha izoh)"
+      ];
+    }
+
+    function isValidMediaUrl(url) {
+      return url is string
+        && url.size() >= 1
+        && url.size() <= 600
+        && (url.matches('^https://.+') || url.matches('^/src/assets/.+'));
+    }
+
+    function isValidVideoUrl(url) {
+      return url is string
+        && url.size() >= 1
+        && url.size() <= 800
+        && url.matches('^https://.+');
+    }
+
+    function isValidVideoSourceItem(item) {
+      return item is map
+        && item.keys().hasAll(['label', 'url'])
+        && item.keys().hasOnly(['label', 'url'])
+        && item.label is string
+        && item.label.size() >= 1
+        && item.label.size() <= 30
+        && isValidVideoUrl(item.url);
+    }
+
+    function isValidVideoSources(sources) {
+      return sources is list
+        && sources.size() <= 4
+        && (sources.size() < 1 || isValidVideoSourceItem(sources[0]))
+        && (sources.size() < 2 || isValidVideoSourceItem(sources[1]))
+        && (sources.size() < 3 || isValidVideoSourceItem(sources[2]))
+        && (sources.size() < 4 || isValidVideoSourceItem(sources[3]));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidMovie(data) {
+      return data.keys().hasAll([
+          'title', 'uzTitle', 'description', 'genre', 'year',
+          'durationMinutes', 'rating', 'popularity', 'language',
+          'posterUrl', 'backdropUrl', 'videoUrl', 'videoType',
+          'videoSources', 'licenseInfo', 'drmProtected',
+          'isFeatured', 'isPopular', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'uzTitle', 'description', 'genre', 'year',
+          'durationMinutes', 'rating', 'popularity', 'language',
+          'posterUrl', 'backdropUrl', 'videoUrl', 'videoType',
+          'videoSources', 'licenseInfo', 'drmProtected',
+          'isFeatured', 'isPopular', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.uzTitle is string && data.uzTitle.size() >= 1 && data.uzTitle.size() <= 140
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
+        && isValidGenre(data.genre)
+        && data.year is number && data.year >= 1900 && data.year <= 2035
+        && data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 600
+        && data.rating is number && data.rating >= 0 && data.rating <= 10
+        && data.popularity is number && data.popularity >= 0 && data.popularity <= 100000
+        && isValidLanguage(data.language)
+        && isValidMediaUrl(data.posterUrl)
+        && isValidMediaUrl(data.backdropUrl)
+        && isValidVideoUrl(data.videoUrl)
+        && data.videoType in ['mp4', 'embed']
+        && isValidVideoSources(data.videoSources)
+        && data.licenseInfo is string && data.licenseInfo.size() >= 1 && data.licenseInfo.size() <= 240
+        && data.drmProtected is bool
+        && data.isFeatured is bool
+        && data.isPopular is bool
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, userId, movieId) {
+      return data.keys().hasAll(['userId', 'movieId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'movieId', 'createdAt'])
+        && data.userId is string && data.userId == userId
+        && data.movieId is string && data.movieId == movieId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRole(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && data.uid is string && data.uid == adminUid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: movies (Public Catalog, Admin Writes) ---
+    match /movies/{movieId} {
+      allow get: if isValidId(movieId);
+      allow list: if true;
+
+      allow create: if isSignedIn()
+        && isValidId(movieId)
+        && isValidMovie(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(movieId)
+        && isValidMovie(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'uzTitle', 'description', 'genre', 'year',
+          'durationMinutes', 'rating', 'popularity', 'language',
+          'posterUrl', 'backdropUrl', 'videoUrl', 'videoType',
+          'videoSources', 'licenseInfo', 'drmProtected',
+          'isFeatured', 'isPopular', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidId(movieId)
+        && isAdmin();
+    }
+
+    // --- Collection: users/{userId}/favorites/{movieId} (Strictly Owner-Only) ---
+    match /users/{userId}/favorites/{movieId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(movieId);
+      allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(movieId)
+        && isValidFavorite(incoming(), userId, movieId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/movies/$(movieId));
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(movieId);
+      allow update: if false;
+    }
+
+    // --- Collection: admins/{adminUid} (RBAC Registry) ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRole(incoming(), adminUid)
+        && incoming().createdAt == request.time;
+
+      allow update: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRole(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+
+    // --- Startup connectivity check document (read-only) ---
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+  }
+}

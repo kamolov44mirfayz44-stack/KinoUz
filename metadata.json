@@ -1,0 +1,6 @@
+{
+  "name": "KinoUz",
+  "description": "O‘zbek tiliga tarjima va dublyaj qilingan qonuniy, ochiq litsenziyali filmlarni qidirish va tomosha qilish platformasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

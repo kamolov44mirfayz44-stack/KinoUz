@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "Movie": {
+      "title": "Movie",
+      "description": "A legal, licensed or open-source movie entry managed by verified admins and readable by visitors.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Original title of the film."
+        },
+        "uzTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Uzbek translated title of the film."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Concise Uzbek synopsis of the film."
+        },
+        "genre": {
+          "type": "string",
+          "enum": [
+            "Jangari",
+            "Komediya",
+            "Fantastika",
+            "Sarguzasht",
+            "Drama",
+            "Qo'rqinchli",
+            "Multfilm",
+            "Oilaviy",
+            "Tarixiy",
+            "Romantik"
+          ],
+          "description": "Primary genre category in Uzbek."
+        },
+        "year": {
+          "type": "number",
+          "description": "Release year (1900-2035)."
+        },
+        "durationMinutes": {
+          "type": "number",
+          "description": "Runtime in minutes (1-600)."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Rating score (0-10)."
+        },
+        "popularity": {
+          "type": "number",
+          "description": "Popularity ranking score (0-100000)."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["O'zbekcha dublyaj", "O'zbekcha subtitr", "Asl til (O'zbekcha izoh)"],
+          "description": "Uzbek localization status."
+        },
+        "posterUrl": {
+          "type": "string",
+          "maxLength": 600,
+          "pattern": "^(https://|/src/assets/).+",
+          "description": "HTTPS or local generated poster URL."
+        },
+        "backdropUrl": {
+          "type": "string",
+          "maxLength": 600,
+          "pattern": "^(https://|/src/assets/).+",
+          "description": "HTTPS or local generated wide backdrop URL."
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 800,
+          "pattern": "^https://.+",
+          "description": "Legal primary HTTPS video stream or embed URL."
+        },
+        "videoType": {
+          "type": "string",
+          "enum": ["mp4", "embed"],
+          "description": "Player mode: direct MP4/HTML5 or safe HTTPS embed."
+        },
+        "videoSources": {
+          "type": "array",
+          "description": "Optional quality variants (max 4).",
+          "maxLength": 4
+        },
+        "licenseInfo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Legal usage/license attribution shown on the detail page."
+        },
+        "drmProtected": {
+          "type": "boolean",
+          "description": "Whether the linked stream uses DRM/protected licensing."
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Displayed prominently in the home hero showcase."
+        },
+        "isPopular": {
+          "type": "boolean",
+          "description": "Included in the Popular Movies section."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who created this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "uzTitle",
+        "description",
+        "genre",
+        "year",
+        "durationMinutes",
+        "rating",
+        "popularity",
+        "language",
+        "posterUrl",
+        "backdropUrl",
+        "videoUrl",
+        "videoType",
+        "videoSources",
+        "licenseInfo",
+        "drmProtected",
+        "isFeatured",
+        "isPopular",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "A user's saved favorite movie reference stored strictly under their own UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "movieId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "movieId", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Server/owner-managed allowlist document granting admin privileges to a specific UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/movies/{movieId}": {
+      "schema": { "$ref": "#/entities/Movie" },
+      "description": "Publicly readable catalog of legal movies; writes restricted strictly to verified admins."
+    },
+    "/users/{userId}/favorites/{movieId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "Per-user private list of favorite movies; strictly isolated to owner UID."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "RBAC registry of admin UIDs; readable only by owner or bootstrapped admin."
+    }
+  }
+}
